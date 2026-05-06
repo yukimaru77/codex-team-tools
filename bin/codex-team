@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+base="${CODEX_TEAM_RELAY_URL:-}"
+team="${CODEX_TEAM_ID:-}"
+
+usage() {
+  cat >&2 <<'USAGE'
+Usage:
+  codex-team status
+  codex-team inbox [member]
+  codex-team message [--from member] <lead|all|member> <message...>
+  codex-team task list
+  codex-team task set <id> [--status status] [--owner member] [--clear-owner] [--result text]
+  codex-team ownership list
+  codex-team ownership claim <path> --owner member [--note text] [--force]
+  codex-team ownership release <path> --owner member [--force]
+USAGE
+  exit 2
+}
+
+need() {
+  if [ -z "${1:-}" ]; then
+    usage
+  fi
+}
+
+need_env() {
+  if [ -z "$base" ] || [ -z "$team" ]; then
+    echo "codex-team requires CODEX_TEAM_RELAY_URL and CODEX_TEAM_ID" >&2
+    exit 2
+  fi
+}
+
+need_env
+cmd="${1:-}"
+shift || true
+
+case "$cmd" in
+  status)
+    curl -fsS "$base/status?team=$team"
+    ;;
+  inbox)
+    member="${1:-${CODEX_TEAM_MEMBER:-}}"
+    need "$member"
+    curl -fsS "$base/inbox?team=$team&member=$member"
+    ;;
+  message)
+    from="${CODEX_TEAM_MEMBER:-}"
+    if [ "${1:-}" = "--from" ]; then
+      from="${2:-}"
+      shift 2 || usage
+    fi
+    to="${1:-}"
+    shift || usage
+    message="$*"
+    need "$from"
+    need "$to"
+    need "$message"
+    curl -fsS -X POST "$base/message" \
+      --data-urlencode "team=$team" \
+      --data-urlencode "from=$from" \
+      --data-urlencode "to=$to" \
+      --data-urlencode "message=$message"
+    ;;
+  task)
+    sub="${1:-}"
+    shift || true
+    case "$sub" in
+      list)
+        curl -fsS "$base/task/list?team=$team"
+        ;;
+      set)
+        id="${1:-}"
+        shift || usage
+        need "$id"
+        args=(--data-urlencode "team=$team" --data-urlencode "id=$id")
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --status) args+=(--data-urlencode "status=${2:-}"); shift 2 ;;
+            --owner) args+=(--data-urlencode "owner=${2:-}"); shift 2 ;;
+            --clear-owner) args+=(--data-urlencode "clear_owner=true"); shift ;;
+            --result) args+=(--data-urlencode "result=${2:-}"); shift 2 ;;
+            *) usage ;;
+          esac
+        done
+        curl -fsS -X POST "$base/task/set" "${args[@]}"
+        ;;
+      *) usage ;;
+    esac
+    ;;
+  ownership)
+    sub="${1:-}"
+    shift || true
+    case "$sub" in
+      list)
+        curl -fsS "$base/ownership/list?team=$team"
+        ;;
+      claim)
+        path="${1:-}"
+        shift || usage
+        need "$path"
+        owner=""
+        note=""
+        force="false"
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --owner) owner="${2:-}"; shift 2 ;;
+            --note) note="${2:-}"; shift 2 ;;
+            --force) force="true"; shift ;;
+            *) usage ;;
+          esac
+        done
+        need "$owner"
+        curl -fsS -X POST "$base/ownership/claim" \
+          --data-urlencode "team=$team" \
+          --data-urlencode "path=$path" \
+          --data-urlencode "owner=$owner" \
+          --data-urlencode "note=$note" \
+          --data-urlencode "force=$force"
+        ;;
+      release)
+        path="${1:-}"
+        shift || usage
+        need "$path"
+        owner=""
+        force="false"
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --owner) owner="${2:-}"; shift 2 ;;
+            --force) force="true"; shift ;;
+            *) usage ;;
+          esac
+        done
+        need "$owner"
+        curl -fsS -X POST "$base/ownership/release" \
+          --data-urlencode "team=$team" \
+          --data-urlencode "path=$path" \
+          --data-urlencode "owner=$owner" \
+          --data-urlencode "force=$force"
+        ;;
+      *) usage ;;
+    esac
+    ;;
+  *)
+    usage
+    ;;
+esac
