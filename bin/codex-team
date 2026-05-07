@@ -15,6 +15,12 @@ Usage:
   codex-team ownership list
   codex-team ownership claim <path> --owner member [--note text] [--force]
   codex-team ownership release <path> --owner member [--force]
+  codex-team job list
+  codex-team job start [--id id] [--node node] [--cwd cwd] [--note text] -- <command...>
+  codex-team job status <id>
+  codex-team job logs <id> [--tail lines]
+  codex-team job stop <id>
+  codex-team job artifact <id> <path> [--note text]
 USAGE
   exit 2
 }
@@ -138,6 +144,85 @@ case "$cmd" in
           --data-urlencode "path=$path" \
           --data-urlencode "owner=$owner" \
           --data-urlencode "force=$force"
+        ;;
+      *) usage ;;
+    esac
+    ;;
+  job)
+    sub="${1:-}"
+    shift || true
+    case "$sub" in
+      list)
+        curl -fsS "$base/job/list?team=$team"
+        ;;
+      start)
+        id=""
+        node="local"
+        cwd=""
+        note=""
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --id) id="${2:-}"; shift 2 ;;
+            --node) node="${2:-}"; shift 2 ;;
+            --cwd) cwd="${2:-}"; shift 2 ;;
+            --note) note="${2:-}"; shift 2 ;;
+            --) shift; break ;;
+            *) break ;;
+          esac
+        done
+        command="$*"
+        need "$command"
+        curl -fsS -X POST "$base/job/start" \
+          --data-urlencode "team=$team" \
+          --data-urlencode "id=$id" \
+          --data-urlencode "node=$node" \
+          --data-urlencode "cwd=$cwd" \
+          --data-urlencode "note=$note" \
+          --data-urlencode "command=$command"
+        ;;
+      status)
+        id="${1:-}"
+        need "$id"
+        curl -fsS "$base/job/status?team=$team&id=$id"
+        ;;
+      logs)
+        id="${1:-}"
+        shift || usage
+        need "$id"
+        tail_arg=""
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --tail) tail_arg="${2:-}"; shift 2 ;;
+            *) usage ;;
+          esac
+        done
+        curl -fsS "$base/job/logs?team=$team&id=$id&tail=$tail_arg"
+        ;;
+      stop)
+        id="${1:-}"
+        need "$id"
+        curl -fsS -X POST "$base/job/stop" \
+          --data-urlencode "team=$team" \
+          --data-urlencode "id=$id"
+        ;;
+      artifact)
+        id="${1:-}"
+        path="${2:-}"
+        shift 2 || usage
+        note=""
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --note) note="${2:-}"; shift 2 ;;
+            *) usage ;;
+          esac
+        done
+        need "$id"
+        need "$path"
+        curl -fsS -X POST "$base/job/artifact" \
+          --data-urlencode "team=$team" \
+          --data-urlencode "id=$id" \
+          --data-urlencode "path=$path" \
+          --data-urlencode "note=$note"
         ;;
       *) usage ;;
     esac
