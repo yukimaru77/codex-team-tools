@@ -15,8 +15,8 @@ Usage:
   codex-team ownership list
   codex-team ownership claim <path> --owner member [--note text] [--force]
   codex-team ownership release <path> --owner member [--force]
-  codex-team job list
-  codex-team job start [--id id] [--node node] [--cwd cwd] [--note text] -- <command...>
+  codex-team job list [--owner member] [--task id] [--status status] [--limit n]
+  codex-team job start [--id id] [--node node] [--cwd cwd] [--note text] [--owner member] [--task id] -- <command...>
   codex-team job status <id>
   codex-team job logs <id> [--tail lines]
   codex-team job stop <id>
@@ -153,19 +153,41 @@ case "$cmd" in
     shift || true
     case "$sub" in
       list)
-        curl -fsS "$base/job/list?team=$team"
+        owner=""
+        task=""
+        status=""
+        limit=""
+        while [ "$#" -gt 0 ]; do
+          case "$1" in
+            --owner) owner="${2:-}"; shift 2 ;;
+            --task) task="${2:-}"; shift 2 ;;
+            --status) status="${2:-}"; shift 2 ;;
+            --limit) limit="${2:-}"; shift 2 ;;
+            *) usage ;;
+          esac
+        done
+        args=(-G "$base/job/list" --data-urlencode "team=$team")
+        [ -n "$owner" ] && args+=(--data-urlencode "owner=$owner")
+        [ -n "$task" ] && args+=(--data-urlencode "task=$task")
+        [ -n "$status" ] && args+=(--data-urlencode "status=$status")
+        [ -n "$limit" ] && args+=(--data-urlencode "limit=$limit")
+        curl -fsS "${args[@]}"
         ;;
       start)
         id=""
         node="local"
         cwd=""
         note=""
+        owner=""
+        task=""
         while [ "$#" -gt 0 ]; do
           case "$1" in
             --id) id="${2:-}"; shift 2 ;;
             --node) node="${2:-}"; shift 2 ;;
             --cwd) cwd="${2:-}"; shift 2 ;;
             --note) note="${2:-}"; shift 2 ;;
+            --owner) owner="${2:-}"; shift 2 ;;
+            --task) task="${2:-}"; shift 2 ;;
             --) shift; break ;;
             *) break ;;
           esac
@@ -178,6 +200,8 @@ case "$cmd" in
           --data-urlencode "node=$node" \
           --data-urlencode "cwd=$cwd" \
           --data-urlencode "note=$note" \
+          --data-urlencode "owner=$owner" \
+          --data-urlencode "task=$task" \
           --data-urlencode "command=$command"
         ;;
       status)
